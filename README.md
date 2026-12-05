@@ -24,7 +24,7 @@ Le répertoire de travail détaillé, qui comprend les anciennes références de
 
 ## Hébergement et domaine
 
-La boutique publique est hébergée sur Cloudflare Workers. Le déploiement utilise le dépôt `nourabm33/nurea-boutique`, la branche `main` et la commande `npx wrangler deploy`. Le site statique se trouve dans `site/`. GitHub Pages affiche cette page de présentation du projet.
+La boutique publique est hébergée sur Cloudflare Workers. Le déploiement utilise le dépôt `nourabm33/nurea-boutique`, la branche `main` et la commande `npx wrangler deploy`. `wrangler.jsonc` indique à Cloudflare de publier `site/`. La page `index.html` à la racine présente le projet sur GitHub Pages et donne accès à la boutique publique.
 
 Après l’achat d’un domaine auprès de GoDaddy, activez la zone du domaine dans Cloudflare en configurant les serveurs de noms depuis GoDaddy. Dans Cloudflare, ouvrez le Worker `nurea-boutique`, puis **Settings → Domains & Routes → Add → Custom Domain**.
 
