@@ -3,6 +3,7 @@
 
   const { products, catalogues } = window.NUREA_DATA;
   const config = window.NUREA_CONFIG;
+  const searchTerms = window.NUREA_SEARCH_TERMS;
   const groups = {
     all: 'Tout', femme: 'Femme', homme: 'Homme', mixte: 'Mixte', enfant: 'Enfant',
     soins: 'Soins parfumés', accessoires: 'Accessoires', maison: 'Ambiance',
@@ -23,10 +24,14 @@
   const pageSize = 16;
   const maxQuantity = 99;
   const codePattern = /^[A-Z0-9][A-Z0-9-]{1,23}$/;
+  const perfumeGroups = { femme: 'W', homme: 'M', mixte: 'U' };
   const productsById = new Map(products.map((product) => [product.id, product]));
   const variantsBySku = new Map();
-  const clean = (value) => String(value).normalize('NFD').replace(/\p{Diacritic}/gu, '')
-    .toLowerCase().replace(/œ/g, 'oe').replace(/[^a-z0-9]+/g, ' ').trim();
+  const clean = (value) => String(value).normalize('NFKD').replace(/\p{M}|ـ/gu, '')
+    .toLowerCase().replace(/œ/g, 'oe').replace(/[أإآٱ]/g, 'ا')
+    .replace(/[٠-٩۰-۹]/g, (digit) => String('٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹'.indexOf(digit) % 10))
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const signature = (value) => value.split(' ').sort().join(' ');
   const escape = (value) => String(value).replace(/[&<>"']/g, (char) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   })[char]);
@@ -40,9 +45,22 @@
   };
 
   for (const product of products) {
+    const genderCode = perfumeGroups[product.group];
+    const isNumberedPerfume = /^\d{3}$/.test(product.code) && genderCode;
+    product.displayCode = isNumberedPerfume ? `${product.code}${genderCode}` : product.code;
+    const [reference, house, ...extraTerms] = searchTerms[product.code] || [];
+    product.inspiration = isNumberedPerfume && reference ? { reference, house } : null;
+    const variantCodes = product.variants.map(({ sku }) => sku);
+    const oldCodes = product.aliases.flatMap((code) => [code, genderCode ? code + genderCode : code]);
+    const oldReference = product.aliases.find((code) => Number(code) < 100 || code === '118');
+    product.legacyCode = isNumberedPerfume && oldReference ? oldReference + genderCode : '';
+    product.exactTerms = new Set([
+      product.code, product.displayCode, product.name, ...variantCodes, ...oldCodes,
+      reference, reference && house && `${reference} ${house}`, ...extraTerms
+    ].filter(Boolean).map((value) => signature(clean(value))));
     product.searchText = clean([
-      product.name, product.code, product.brand, groups[product.group], product.collection,
-      ...product.families, ...product.aliases, ...product.variants.map(({ sku }) => sku)
+      product.name, product.code, product.displayCode, product.brand, groups[product.group], product.collection,
+      ...product.families, ...oldCodes, ...variantCodes, reference, house, ...extraTerms
     ].join(' '));
     const prices = product.variants.map(({ price }) => price).filter(Number.isInteger);
     product.lowest = prices.length ? Math.min(...prices) : null;
@@ -74,6 +92,12 @@
   const whatsappUrl = (message) => `https://wa.me/${config.whatsapp}?text=${encodeURIComponent(message)}`;
   const shopUrl = safeUrl(config.choganShop);
 
+  function inspirationText(product) {
+    if (!product.inspiration) return '';
+    const { reference, house } = product.inspiration;
+    return `<p class="inspiration">Inspiré de <strong>${escape(reference)}</strong>${house ? ` · ${escape(house)}` : ''}</p>`;
+  }
+
   function media(product, className) {
     const image = product.image ? `<img src="assets/${escape(product.image)}" alt="${product.illustrative ? 'Visuel de la gamme' : escape(product.name)}" width="240" height="280" loading="lazy" decoding="async">` : `<span class="image-fallback">${icon('star')}</span>`;
     const tile = `tile-${product.collection === 'Luxury' ? 'luxury' : product.group}`;
@@ -85,13 +109,14 @@
   function card(product) {
     const price = product.lowest === null ? 'Prix à confirmer'
       : `${product.variants.length > 1 ? 'Dès ' : ''}${money(product.lowest)}`;
-    const range = [product.brand, product.code].join(' · ');
+    const range = [product.brand, product.displayCode].join(' · ');
     const description = product.families.length ? product.families.join(' · ') : product.collection || groups[product.group];
     return `<article class="card">
       ${media(product, 'card-art')}
       <div class="card-copy">
         <p class="card-kicker">${escape(range)}</p>
         <h3 class="card-title">${escape(product.name)}</h3>
+        ${inspirationText(product)}
         <p class="card-reference">${escape(description)}</p>
         <div class="card-bottom"><strong>${price}</strong><button class="icon-button" type="button" data-product="${escape(product.id)}" aria-label="Choisir ${escape(product.name)}">${icon('plus')}</button></div>
       </div>
@@ -99,13 +124,16 @@
   }
 
   function selectProducts() {
-    const terms = clean(search.value).split(' ').filter(Boolean);
+    const query = clean(search.value);
+    const terms = query ? query.split(' ') : [];
+    const querySignature = signature(query);
     const matched = products.filter((p) => (group === 'all' || p.group === group) && terms.every((term) => p.searchText.includes(term)));
     const choices = {
       name: (a, b) => collator.compare(a.name, b.name),
       reference: (a, b) => collator.compare(a.code, b.code),
       price: (a, b) => (a.lowest ?? Infinity) - (b.lowest ?? Infinity) || collator.compare(a.code, b.code),
-      featured: (a, b) => a.rank - b.rank || collator.compare(a.code, b.code)
+      featured: (a, b) => Number(b.exactTerms.has(querySignature)) - Number(a.exactTerms.has(querySignature))
+        || a.rank - b.rank || collator.compare(a.code, b.code)
     };
     return matched.sort(choices[sort.value] || choices.featured);
   }
@@ -219,13 +247,15 @@
       const label = [v.kind, v.size, v.price === null ? 'Prix à confirmer' : money(v.price)].filter(Boolean).join(' · ');
       return `<option value="${index}">${escape(label)}</option>`;
     }).join('');
-    const meta = [product.brand, product.collection, product.code].filter(Boolean).join(' · ');
+    const meta = [product.brand, product.collection, product.displayCode].filter(Boolean).join(' · ');
     detail.innerHTML = `<div class="detail-inner">
       ${media(product, 'detail-art')}
       <form class="detail-copy" id="detail-form">
         <button class="icon-button" type="button" data-action="close-detail" aria-label="Fermer la fiche" autofocus>${icon('close')}</button>
         <p class="eyebrow">${escape(meta)}</p>
         <h2 id="detail-title">${escape(product.name)}</h2>
+        ${inspirationText(product)}
+        ${product.legacyCode ? `<p class="microcopy">Ancienne référence ${escape(product.legacyCode)}</p>` : ''}
         ${product.families.length ? `<p>${escape(product.families.join(' · '))}</p>` : ''}
         <label for="detail-format">Choisir le format</label>
         <select id="detail-format">${options}</select>
@@ -333,6 +363,7 @@
   window.addEventListener('storage', (event) => {
     if (event.key === storageKey || event.key === null) { basket = loadCart(); renderCart(); }
   });
+  search.value = (new URLSearchParams(location.search).get('q') || '').slice(0, 120);
   renderProducts();
   renderCart();
 })();
