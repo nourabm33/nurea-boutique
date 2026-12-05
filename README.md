@@ -1,5 +1,7 @@
 # Nuréa Boutique
 
+[**Ouvrir la boutique Nuréa**](https://nurea-boutique.nourabdelmoula66.workers.dev/)
+
 Vitrine statique en français pour une sélection Chogan. Le panier est conservé dans le navigateur. Les clients envoient le récapitulatif à Nuréa sur WhatsApp et obtiennent la confirmation du prix final, du stock et de la livraison. Aucun paiement ne transite par le site.
 
 ## Aperçu local
@@ -20,10 +22,10 @@ Ouvrir `site/index.html` dans un navigateur, ou servir le dossier avec `python -
 
 Le répertoire de travail détaillé, qui comprend les anciennes références des documents fournis, est livré séparément.
 
-## Hébergement gratuit et domaine
+## Hébergement et domaine
 
-1. Dans Cloudflare, ouvrir **Workers & Pages**, choisir **Pages**, puis **Import an existing Git repository**. Connecter seulement le dépôt `nourabm33/nurea-boutique`.
-2. Sélectionner la branche de production `main`, la configuration **None** et le dossier de sortie `site`. Laisser la commande de compilation vide. Une fois la PR fusionnée et le projet Cloudflare connecté, Cloudflare déploie la branche `main` et affiche son adresse `pages.dev`.
-3. Après l’achat du domaine, ajouter `www.votredomaine.tld` dans **Custom domains** du projet Cloudflare. Chez GoDaddy, créer un CNAME `www` vers l’adresse `pages.dev`. Pour utiliser le domaine nu, ajouter le domaine comme zone Cloudflare et pointer ses serveurs de noms vers Cloudflare depuis GoDaddy.
+La boutique publique est hébergée sur Cloudflare Workers. Le déploiement utilise le dépôt `nourabm33/nurea-boutique`, la branche `main` et la commande `npx wrangler deploy`. Le site statique se trouve dans `site/`. GitHub Pages affiche cette page de présentation du projet.
 
-[Guide de connexion du dépôt](https://developers.cloudflare.com/pages/get-started/git-integration/) · [Domaine personnalisé](https://developers.cloudflare.com/pages/configuration/custom-domains/)
+Après l’achat d’un domaine auprès de GoDaddy, activez la zone du domaine dans Cloudflare en configurant les serveurs de noms depuis GoDaddy. Dans Cloudflare, ouvrez le Worker `nurea-boutique`, puis **Settings → Domains & Routes → Add → Custom Domain**.
+
+[Documentation Cloudflare sur les domaines des Workers](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)
